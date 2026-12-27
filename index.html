@@ -31,12 +31,12 @@ h1,h2,h3,p{margin:0}
 
 <style>
 #title{background:linear-gradient(90deg,rgba(5,4,4,.74),rgba(5,4,4,.42) 34%,rgba(5,4,4,0) 58%);display:flex;flex-direction:column;justify-content:space-between;padding:clamp(20px,5vh,56px) clamp(22px,5vw,76px)}
-.mark{font:800 clamp(64px,min(13vw,21vh),172px)/.8 var(--disp);display:flex;letter-spacing:.005em;text-shadow:0 0 44px rgba(0,0,0,.55);height:1.8em}
+.mark{font:800 clamp(56px,min(13vw,17vh),172px)/.8 var(--disp);display:flex;letter-spacing:.005em;text-shadow:0 0 44px rgba(0,0,0,.55);height:1.8em;flex:none}
 .mark i{font-style:normal;display:block;transform-origin:50% 0}
 .mark i:nth-child(1){transform:scaleY(1)}.mark i:nth-child(2){transform:scaleY(1.02)}.mark i:nth-child(3){transform:scaleY(1.09)}.mark i:nth-child(4){transform:scaleY(1.24)}.mark i:nth-child(5){transform:scaleY(1.52)}.mark i:nth-child(6){transform:scaleY(2.02) skewX(-3deg)}
 #title .sub{font-size:clamp(16px,1.6vw,20px);max-width:23em;color:var(--ink);text-shadow:0 1px 12px #000}
 .menu{display:grid;gap:2px;justify-items:start}
-.menu button{font:700 clamp(22px,min(2.7vw,4.3vh),34px)/1 var(--disp);padding:8px 0;min-height:44px;color:var(--dim);text-shadow:0 1px 14px #000;transition:color .15s,transform .15s}
+.menu button{font:700 clamp(22px,min(2.7vw,4.3vh),34px)/1 var(--disp);padding:6px 0;min-height:clamp(38px,5.6vh,44px);color:var(--dim);text-shadow:0 1px 14px #000;transition:color .15s,transform .15s}
 .menu button:hover,.menu button:focus-visible{color:var(--ink);transform:translateX(8px)}
 .menu .go{color:var(--ink);background:var(--hot);color:#160603;padding:12px 22px;margin-bottom:8px;text-shadow:none}
 .menu .go:hover,.menu .go:focus-visible{color:#160603;background:#ff7a5b}
@@ -57,6 +57,7 @@ h1,h2,h3,p{margin:0}
       <button id="bCtl">Controls</button>
       <button id="bSet">Settings</button>
       <button id="bFull">Full screen</button>
+      <button id="bLib" hidden>Back to the library</button>
     </nav>
     <footer>Produced by Jack Orville Rose Jr.</footer>
   </div>
