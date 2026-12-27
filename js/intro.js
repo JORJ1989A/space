@@ -11,12 +11,12 @@ import { Sparks } from './fx.js';
 
 const HOLE_FS = `precision highp float;varying vec2 vUv;uniform vec3 uPos,uR,uU,uF;uniform vec2 uTan;uniform samplerCube uSky;uniform float uGain;${NOISE}${HEAT}${HOLE}
 void main(){vec2 p=vUv*2.-1.;vec3 v=normalize(uF+uR*p.x*uTan.x+uU*p.y*uTan.y);vec3 c;float a;vec3 q=uPos;float j=h21(gl_FragCoord.xy);
-  float b0=dot(q,v);float h2=dot(q,q)-b0*b0;if(b0<0.&&h2>1600.){gl_FragColor=vec4(textureCube(uSky,v).rgb,1.);return;}
-  bool ate=bend(q,v,c,a,STEPS);vec3 s=ate?vec3(0):textureCube(uSky,v).rgb;gl_FragColor=vec4(min(s*(1.-a)+c*uGain,vec3(60.)),1.);}`;
+  float b0=dot(q,v);float h2=dot(q,q)-b0*b0;if(b0<0.&&h2>1600.){gl_FragColor=vec4(textureLod(uSky,v,0.).rgb,1.);return;}
+  bool ate=bend(q,v,c,a,STEPS);vec3 s=ate?vec3(0):textureLod(uSky,v,0.).rgb;gl_FragColor=vec4(min(s*(1.-a)+c*uGain,vec3(60.)),1.);}`;
 const THROAT_FS = `precision highp float;varying vec2 vUv;uniform vec3 uR,uU,uF;uniform vec2 uTan,uOff;uniform float uZ,uK,uTime;${NOISE}${HEAT}
 vec2 ctr(float z){return vec2(sin(z*.21)*1.5+sin(z*.083+1.)*1.9,cos(z*.17)*1.2+sin(z*.061)*1.7);}
 void main(){vec2 p=vUv*2.-1.;vec3 v=normalize(uF+uR*p.x*uTan.x+uU*p.y*uTan.y);vec3 ro=vec3(ctr(uZ)+uOff,uZ),c=vec3(0);float t=.02+.05*h21(gl_FragCoord.xy+fract(uTime)*37.),T=1.;
-  for(int i=0;i<64;i++){vec3 q=ro+v*t;vec2 d=q.xy-ctr(q.z);float r=length(d);if(r>1.42||t>46.)break;float an=atan(d.y,d.x)+q.z*.10;
+  for(int i=uZero;i<64;i++){vec3 q=ro+v*t;vec2 d=q.xy-ctr(q.z);float r=length(d);if(r>1.42||t>46.)break;float an=atan(d.y,d.x)+q.z*.10;
     vec3 w=vec3(cos(an)*2.2,sin(an)*2.2,q.z*.42);float n=ridged(w+vec3(0,0,-uTime*.6),5),m=fbm(w*2.7+vec3(0,0,uTime*1.1),4);float wall=smoothstep(.62,1.12,r);
     float fil=pow(n*1.42,8.)*wall;float den=wall*(.03+m*m*m*1.9);float far=exp(-t*.055);vec3 A=mix(vec3(.05,.16,.55),vec3(.95,.38,.10),smoothstep(.3,.75,vn(vec3(an*.6+3.,q.z*.07,1.))));A=mix(A,vec3(.75,.9,1.),smoothstep(.5,2.6,fil)*.8);
     float dt=clamp((1.18-r)*.42,.055,1.1);c+=T*(A*(fil*2.1+den*.34))*dt*far;T*=exp(-(den*1.3+fil*.6)*dt);t+=dt;if(T<.03)break;}
@@ -42,6 +42,7 @@ export class Intro {
     this.junk = Array.from({ length: 46 }, (_, i) => { const m = new THREE.Mesh(i % 5 === 4 ? (i % 2 ? bx : dish) : geos[i % 4], i % 5 === 4 ? wm : mat); m.visible = false; m.userData = { x: 0, y: 0, z: 0, s: 1, ax: V3(r() - .5, r() - .5, r() - .5).normalize(), w: r() * 2 }; s.add(m); return m; });
     this.sparks = new Sparks(300); s.add(this.sparks.mesh); this.r = r; this.mode = 'title'; this.t = 0; this.x = this.y = this.vx = this.vy = 0; this.roll = 0; this.shake = 0; this.dmg = 0;
   }
+  async ready() { await this.e.ready(this.hole, this.throat); await this.e.compile(this.scene, this.cam); }
   setShip(id, paint, tex) { if (this.ship) { this.scene.remove(this.ship.obj); this.ship.dispose(); } this.ship = new Ship(id, paint, 1, tex); this.scene.add(this.ship.obj); this.ship.core.uniforms.uC.value.setRGB(.55, .8, 1); }
   begin(mode) { this.mode = mode; this.t = 0; this.x = this.y = this.vx = this.vy = 0; this.shake = 0; this.dmg = 0; this.spawn = 0; this.junk.forEach(j => (j.visible = false)); this.e.cut(); if (mode === 'fall') this.off = V3(); }
   apply() { const p = this.e.post; U.uFogP.value.set(0, .001, 0, 0); U.uFogCube.value = this.sky.fog.texture; U.uAccent.value.setRGB(1, .6, .3); U.uAccent2.value.setRGB(.55, .8, 1); U.uSunDir.value.set(0, 1, 0); Object.assign(p, { exposure: 1, sat: 1.05, contrast: 1.05, shaft: 0, vig: .34, bloom: .075, aberr: 0, warp: 0, flash: 0, dark: 0 }); p.tint.set(1, 1, 1); for (const g of U.uGlowP.value) g.set(0, -9999, 0, 0); }

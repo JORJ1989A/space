@@ -14,7 +14,7 @@ export class World {
 
   static async textures(engine, q, step) { // shared surface detail
     const size = q.level > 2 ? 2048 : q.level > 0 ? 1024 : 512, t = {}, list = [['road', 1.0], ['metal', .9], ['rock', 1.5], ['sand', .8], ['snow', .7], ['basalt', 1.5]];
-    for (let i = 0; i < list.length; i++) { t[list[i][0]] = bakeTexture(engine, list[i][0], size, list[i][1]); await step?.((i + 1) / list.length); }
+    for (let i = 0; i < list.length; i++) { t[list[i][0]] = await bakeTexture(engine, list[i][0], size, list[i][1]); await step?.((i + 1) / list.length); }
     engine.renderer.setRenderTarget(null); return t;
   }
 
@@ -23,7 +23,7 @@ export class World {
     const sub = (a, b) => async f => step?.(a + (b - a) * f);
     this.sun = V3(...S.dir).normalize();
     this.track = new Track(stage.track); await step?.(.04);
-    const size = q.level > 2 ? 1536 : q.level > 1 ? 1024 : q.level > 0 ? 768 : 512;
+    const size = q.level > 2 ? 1280 : q.level > 1 ? 1024 : q.level > 0 ? 768 : 512;
     this.sky = await this.baker.bake(stage.sky, size, sub(.04, .46));
     scene.background = this.sky.cube.texture; scene.environment = this.sky.env.texture; scene.environmentIntensity = S.env; scene.fog = new THREE.FogExp2(0, .0001);
     const l = this.light = new THREE.DirectionalLight(new THREE.Color(...S.col), S.i); l.castShadow = true; l.shadow.mapSize.set(q.shadow, q.shadow); l.shadow.bias = -.0006; l.shadow.normalBias = .09; l.shadow.radius = 2.2;
@@ -35,7 +35,7 @@ export class World {
     await step?.(.90); scene.add(scenery(stage, this.track, this.terrain, tex, q)); await step?.(.97);
     this.weather = new Weather(stage.weather, q.level > 1 ? 1 : q.level > 0 ? .7 : .4); scene.add(this.weather.mesh);
     this.trails = new Trails(12); this.sparks = new Sparks(); scene.add(this.trails.mesh, this.sparks.mesh);
-    this.apply(); this.lightFrom(); return this;
+    this.apply(); await this.e.compile(scene, new THREE.PerspectiveCamera(70, 1.7, 1, 30000)); await this.e.sync(); this.lightFrom(); await this.e.sync(); return this;
   }
 
   // Photograph the finished stage from the start line and light everything with it,

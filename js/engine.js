@@ -7,6 +7,7 @@ import { FOG, NOISE } from './glsl.js';
 export const GLOWS = 6;
 export const U = {
   uTime: { value: 0 },
+  uZero: { value: 0 },
   uFogCube: { value: null },
   uFogP: { value: new THREE.Vector4(0, 0.01, 0, 0.02) }, // density, height falloff, base height, minimum look-up
   uFogGain: { value: 1 },
@@ -61,8 +62,9 @@ export const GLOW_BLEND = {
 const VS = `varying vec2 vUv;void main(){vUv=position.xy*.5+.5;gl_Position=vec4(position.xy,0.,1.);}`;
 
 export class Engine {
-  constructor(canvas) {
-    const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance' });
+  constructor(canvas, power) {
+    const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, depth: false, stencil: false, powerPreference: power });
+    r.debug.checkShaderErrors = false; // checking would stall the graphics process while it compiles
     r.autoClear = false;
     r.outputColorSpace = THREE.LinearSRGBColorSpace;
     r.toneMapping = THREE.NoToneMapping;
@@ -85,8 +87,25 @@ export class Engine {
   }
 
   shader(fs, uniforms, defines) {
-    return new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: fs, uniforms, defines: defines ?? {}, depthTest: false, depthWrite: false, blending: THREE.NoBlending });
+    return new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: fs, uniforms: { uZero: U.uZero, ...uniforms }, defines: defines ?? {}, depthTest: false, depthWrite: false, blending: THREE.NoBlending });
   }
+  // Wait until the graphics card has finished what it was given.
+  async sync() {
+    const g = this.renderer.getContext(), s = g.fenceSync(g.SYNC_GPU_COMMANDS_COMPLETE, 0); g.flush();
+    for (let i = 0; s && i < 2500; i++) { if (g.isContextLost()) throw new Error('the graphics card stopped responding'); if (g.clientWaitSync(s, 0, 0) !== g.TIMEOUT_EXPIRED) break; await new Promise(r => setTimeout(r, i < 8 ? 0 : 4)); }
+    if (s) g.deleteSync(s);
+  }
+  // Compile in the background and wait, instead of stalling on first use.
+  async ready(...mats) {
+    const sc = new THREE.Scene(); for (const m of mats) { const q = new THREE.Mesh(this.quad.geometry, m); q.frustumCulled = false; sc.add(q); }
+    await this.compile(sc, this.qCam);
+  }
+  async compile(scene, cam) {
+    await this.renderer.compileAsync(scene, cam);
+    const g = this.renderer.getContext(); this.seen ??= new WeakSet();
+    for (const p of this.renderer.info.programs) { if (this.seen.has(p)) continue; this.seen.add(p); if (!g.getProgramParameter(p.program, g.LINK_STATUS) && !g.isContextLost()) throw new Error('shader ' + p.name + ': ' + (g.getProgramInfoLog(p.program) || '').slice(0, 200) + ' ' + [p.vertexShader, p.fragmentShader].map(x => (g.getShaderInfoLog(x) || '').slice(0, 300)).join(' ')); }
+  }
+  async readyPost() { await this.ready(this.mDown, this.mUp, this.mShaft, this.mComp, this.mFxaa); }
   pass(mat, target) {
     this.quad.material = mat;
     this.renderer.setRenderTarget(target);
@@ -106,11 +125,11 @@ export class Engine {
         s+=(texture2D(t,vUv+vec2(-1,0)*px).rgb+texture2D(t,vUv+vec2(1,0)*px).rgb+texture2D(t,vUv+vec2(0,-1)*px).rgb+texture2D(t,vUv+vec2(0,1)*px).rgb)*2.;
         s+=texture2D(t,vUv+px).rgb+texture2D(t,vUv-px).rgb+texture2D(t,vUv+px*vec2(1,-1)).rgb+texture2D(t,vUv+px*vec2(-1,1)).rgb;
         gl_FragColor=vec4(texture2D(b,vUv).rgb+s/16.*k,1.);}`, { t: { value: null }, b: { value: null }, px: { value: new THREE.Vector2() }, k: { value: 1 } });
-    this.mShaft = this.shader(`varying vec2 vUv;uniform sampler2D t,d;uniform vec2 sun;uniform float asp;
+    this.mShaft = this.shader(`varying vec2 vUv;uniform int uZero;uniform sampler2D t,d;uniform vec2 sun;uniform float asp;
       void main(){vec2 dv=(sun-vUv)/36.;vec2 u=vUv;vec3 s=vec3(0);float w=1.;
         float j=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));u+=dv*j;
-        for(int i=0;i<36;i++){float z=texture2D(d,u).r;vec2 q=(u-sun)*vec2(asp,1.);
-          float m=step(.99999,z)*exp(-dot(q,q)*9.);s+=min(texture2D(t,u).rgb,vec3(14.))*m*w;w*=.955;u+=dv;}
+        for(int i=uZero;i<36;i++){float z=textureLod(d,u,0.).r;vec2 q=(u-sun)*vec2(asp,1.);
+          float m=step(.99999,z)*exp(-dot(q,q)*9.);s+=min(textureLod(t,u,0.).rgb,vec3(14.))*m*w;w*=.955;u+=dv;}
         gl_FragColor=vec4(s/36.,1.);}`, { t: { value: null }, d: { value: null }, sun: { value: new THREE.Vector2() }, asp: { value: 1 } });
     this.mComp = this.shader(`
       varying vec2 vUv;uniform sampler2D t,d,bl,sh;uniform mat4 inv,prev;uniform float uTime,expo,bloom,mb,aberr,vig,satu,flash,dark,shaft,warp,contrast,asp;uniform vec3 tint,lift;
@@ -130,7 +149,7 @@ export class Engine {
           vec4 w=inv*vec4(uv*2.-1.,z*2.-1.,1.);w/=w.w;vec4 p=prev*w;vec2 pu=p.xy/p.w*.5+.5;
           vec2 vel=(uv-pu)*mb;float l=length(vel);if(p.w<=0.)vel=vec2(0);vel*=min(1.,.055/max(l,1e-5));
           float j=h21(gl_FragCoord.xy+fract(uTime)*61.)-.5;vec3 s=col;float n=1.;
-          for(int i=0;i<BLUR;i++){float f=(float(i)+.5+j)/float(BLUR)-.5;vec4 q=texture2D(t,uv+vel*f);float k=step(.35,q.a);s+=min(q.rgb,vec3(40.))*k;n+=k;}
+          for(int i=uZero;i<BLUR;i++){float f=(float(i)+.5+j)/float(BLUR)-.5;vec4 q=textureLod(t,uv+vel*f,0.);float k=step(.35,q.a);s+=min(q.rgb,vec3(40.))*k;n+=k;}
           col=s/n;}
         #endif
         if(aberr>0.){vec2 o=c*dot(c,c)*aberr;col.r=mix(col.r,texture2D(t,uv+o).r,.85);col.b=mix(col.b,texture2D(t,uv-o).b,.85);}
@@ -177,7 +196,7 @@ export class Engine {
     this.renderer.setSize(w, h, false);
     this.freeTargets();
     const hf = { type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false };
-    this.rt = new THREE.WebGLRenderTarget(w, h, { ...hf, depthBuffer: true, samples: this.q.samples });
+    this.rt = new THREE.WebGLRenderTarget(w, h, { ...hf, depthBuffer: true, samples: w * h > 5e6 ? Math.min(2, this.q.samples) : this.q.samples });
     this.rt.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType);
     this.rt.depthTexture.minFilter = this.rt.depthTexture.magFilter = THREE.NearestFilter;
     this.ldr = new THREE.WebGLRenderTarget(w, h, { type: THREE.UnsignedByteType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false });

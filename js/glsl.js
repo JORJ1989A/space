@@ -1,7 +1,9 @@
 // INFALL. Produced by Jack Orville Rose Jr.
 // Shared GLSL: noise, star fields, and light bending around the black hole.
 
+// uZero is always 0. Starting loops from it stops the Windows shader compiler unrolling them, which could take minutes.
 export const NOISE = /* glsl */`
+uniform int uZero;
 float h11(float p){p=fract(p*.1031);p*=p+33.33;p*=p+p;return fract(p);}
 float h21(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 float h31(vec3 p){p=fract(p*.1031);p+=dot(p,p.zyx+31.32);return fract((p.x+p.y)*p.z);}
@@ -13,8 +15,8 @@ float vn(vec3 p){
              mix(mix(h31(i+vec3(0,0,1)),h31(i+vec3(1,0,1)),f.x),mix(h31(i+vec3(0,1,1)),h31(i+vec3(1,1,1)),f.x),f.y),f.z);
 }
 const mat3 RM=mat3(0.,.8,.6,-.8,.36,-.48,-.6,-.48,.64);
-float fbm(vec3 p,int o){float s=0.,a=.5;for(int i=0;i<9;i++){if(i>=o)break;s+=a*vn(p);p=RM*p*2.02+11.3;a*=.5;}return s;}
-float ridged(vec3 p,int o){float s=0.,a=.5;for(int i=0;i<9;i++){if(i>=o)break;float n=1.-abs(vn(p)*2.-1.);s+=a*n*n;p=RM*p*2.03+7.7;a*=.5;}return s;}
+float fbm(vec3 p,int o){float s=0.,a=.5;for(int i=uZero;i<o;i++){s+=a*vn(p);p=RM*p*2.02+11.3;a*=.5;}return s;}
+float ridged(vec3 p,int o){float s=0.,a=.5;for(int i=uZero;i<o;i++){float n=1.-abs(vn(p)*2.-1.);s+=a*n*n;p=RM*p*2.03+7.7;a*=.5;}return s;}
 `;
 
 // Temperature 0..1 to a black-body-like colour (deep red to blue-white).
@@ -33,7 +35,7 @@ vec3 heat(float t){
 export const STARS = /* glsl */`
 vec3 starLayer(vec3 rd,float sc,float dens,float px,float seed){
   vec3 p=rd*sc,i=floor(p),c=vec3(0);
-  for(int a=0;a<8;a++){
+  for(int a=uZero;a<8;a++){
     vec3 o=vec3(a&1,(a>>1)&1,(a>>2)&1),id=i+floor(fract(p)-.5)+o;
     vec3 r=h33(id+seed);
     float m=h31(id*1.7+seed+4.);
@@ -80,8 +82,7 @@ bool bend(vec3 p,inout vec3 v,out vec3 col,out float cover,int steps){
   vec3 hv=cross(p,v);float h2=dot(hv,hv);
   float r=length(p);
   float far=max(r*1.02,32.);
-  for(int i=0;i<260;i++){
-    if(i>=steps)break;
+  for(int i=uZero;i<steps;i++){
     r=length(p);
     if(r<1.004)return true;
     if(r>far&&dot(p,v)>0.)break;

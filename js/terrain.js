@@ -209,7 +209,7 @@ float tSh,tAo,tR;vec3 tNw,tE=vec3(0);`)
 export function lavaSea(level, size, cx, cz) {
   const m = new THREE.ShaderMaterial({ uniforms: { ...U }, vertexShader: 'varying vec3 vWp;void main(){vWp=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(vWp,1.);}',
     fragmentShader: `varying vec3 vWp;uniform float uTime;${NOISE}${FOG}
-    float crust(vec2 p,out float id){vec2 i=floor(p),f=fract(p);float a=9.,b=9.;id=0.;for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 g=vec2(x,y);vec2 r=g+h22(i+g+.5)*.95-f;float d=dot(r,r);if(d<a){b=a;a=d;id=h21(i+g);}else if(d<b)b=d;}return sqrt(b)-sqrt(a);}
+    float crust(vec2 p,out float id){vec2 i=floor(p),f=fract(p);float a=9.,b=9.;id=0.;for(int y=uZero-1;y<=1;y++)for(int x=uZero-1;x<=1;x++){vec2 g=vec2(x,y);vec2 r=g+h22(i+g+.5)*.95-f;float d=dot(r,r);if(d<a){b=a;a=d;id=h21(i+g);}else if(d<b)b=d;}return sqrt(b)-sqrt(a);}
     void main(){vec2 p=vWp.xz;vec2 w=vec2(fbm(vec3(p*.008,uTime*.02),4),fbm(vec3(p*.008+9.,uTime*.02),4))*70.;vec2 q=p+w+vec2(uTime*1.6,uTime*.7);
       float i1,i2;float c1=crust(q*.016,i1),c2=crust(q*.07+3.,i2);float hot=fbm(vec3(p*.0035,uTime*.03),5);
       float g=smoothstep(.10+.32*hot,0.,c1)+.55*smoothstep(.13,0.,c2)*smoothstep(.35,.6,hot);float pool=smoothstep(.56,.68,hot);

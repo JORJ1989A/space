@@ -14,33 +14,47 @@ import { Audio } from './audio.js';
 import { Track } from './track.js';
 
 const $ = id => document.getElementById(id), show = (id, on) => ($(id).hidden = !on);
-const SCREENS = ['title', 'stages', 'hangar', 'settings', 'controls', 'load', 'film', 'hud', 'pause', 'result'];
+const SCREENS = ['pick', 'fail', 'title', 'stages', 'hangar', 'settings', 'controls', 'load', 'film', 'hud', 'pause', 'result'];
 const tidy = o => { try { localStorage.setItem('infall', JSON.stringify(o)); } catch { } };
 const saved = (() => { try { return JSON.parse(localStorage.getItem('infall')) || {}; } catch { return {}; } })();
 const S = { res: 'auto', qual: 'auto', pace: 1, assist: .5, fx: .8, music: .55, blur: true, shake: true, fps: false, ship: 'pilgrim', paint: 0, cam: 0, run: null, best: {}, ...saved };
 const save = () => tidy(S);
 
-const canvas = $('view'); let engine;
-try { engine = new Engine(canvas); } catch (e) { show('load', false); show('fail', true); $('failWhy').textContent = 'It needs WebGL 2 graphics. Try a current version of Chrome, Edge, Firefox or Safari with hardware acceleration switched on.'; throw e; }
+const canvas = $('view'); let engine, why = '';
+canvas.addEventListener('webglcontextcreationerror', e => { why = e.statusMessage || why; });
+const stop = () => new Promise(() => { }), wait = ms => new Promise(r => setTimeout(r, ms));
+const RESTART = ['Close every browser window, then open the browser again. In Chrome or Edge you can also type chrome://restart in the address bar.', 'If it still will not start, open the browser\u2019s Settings, choose System, and switch on graphics (or hardware) acceleration.', 'Come back here and press Try again.'];
+function fail(head, text, steps, raw) {
+  SCREENS.forEach(x => show(x, x === 'fail')); $('failHead').textContent = head; $('failWhy').textContent = text; $('failSteps').hidden = !steps; $('failSteps').innerHTML = (steps ?? []).map(x => `<li>${x}</li>`).join(''); $('failRaw').textContent = raw ? 'Details: ' + raw : ''; window.infall ??= {};
+}
+// The graphics process can take a moment to come back after trouble elsewhere, so ask more than once.
+for (let i = 0; !engine && i < 5; i++) { for (const p of ['default', 'low-power', 'high-performance']) { try { engine = new Engine(canvas, p); break; } catch { } } if (!engine) await wait(700); }
+if (!engine) {
+  const off = /disabled|0xffff/i.test(why); fail(off ? 'Your browser has turned 3D graphics off' : 'This browser has no 3D graphics', off ? 'It does this for every site after its graphics process has had trouble, and it stays off until the browser is restarted.' : 'Infall needs WebGL 2. A current Chrome, Edge, Firefox or Safari has it.', RESTART, why); await stop();
+}
 
 const TIERS = [{ samples: 0, blur: 0, shafts: false, shadow: 1024, level: 0 }, { samples: 4, blur: 6, shafts: true, shadow: 2048, level: 1 }, { samples: 4, blur: 10, shafts: true, shadow: 2048, level: 2 }, { samples: 4, blur: 14, shafts: true, shadow: 4096, level: 3 }];
+const PICKS = [['Quick', 'Phones, older laptops, Intel graphics.', 'auto'], ['Balanced', 'Most laptops and new phones.', 'auto'], ['High', 'A gaming laptop or desktop.', 'auto'], ['4K Ultra', 'A strong graphics card. Draws 3840 × 2160.', '2160']];
 function guessTier() {
   const g = engine.renderer.getContext(), x = g.getExtension('WEBGL_debug_renderer_info'), n = (x ? g.getParameter(x.UNMASKED_RENDERER_WEBGL) : g.getParameter(g.RENDERER)) + ''; const mob = /Mobi|Android|iPhone|iPad/.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform));
-  if (/swiftshader|llvmpipe|software|basic render/i.test(n)) return 0; if (mob) return /Apple|Adreno \(TM\) [78]|Mali-G7[1-9]|Immortalis/i.test(n) ? 1 : 0; if (/RTX|RX [5-9]\d{3}|Apple M\d|Radeon Pro|GTX 1[06]/i.test(n)) return 3; if (/Intel|UHD|Iris|Vega/i.test(n)) return 1; return 2;
+  if (/swiftshader|llvmpipe|software|basic render/i.test(n)) return 0; if (mob) return /Apple|Adreno \(TM\) [78]|Mali-G7[1-9]|Immortalis/i.test(n) ? 1 : 0; if (/RTX|RX [5-9]\d{3}|Apple M\d|Radeon Pro|GTX 1[06]/i.test(n)) return 2; if (/Intel|UHD|Iris|Vega|Radeon\(TM\) Graphics/i.test(n)) return 0; return 1;
 }
-const auto = guessTier(), tier = () => TIERS[S.qual === 'auto' ? auto : clamp(+S.qual, 0, 3)];
+// If the last visit ended with the graphics card giving up, start on the lightest settings.
+const trouble = saved.busy || saved.lost; if (trouble) { S.qual = '0'; S.res = 'auto'; S.picked = true; } S.busy = S.lost = false; tidy(S);
+const busy = on => { S.busy = on; save(); }; addEventListener('pagehide', () => { if (S.busy) busy(false); });
+const auto = guessTier(), tier = () => TIERS[S.qual === 'auto' || isNaN(+S.qual) ? auto : clamp(+S.qual, 0, 3)]; if (S.qual === 'auto' && S.picked) S.qual = String(auto);
 let q = tier(); engine.setQuality(q);
 
 // ---- resolution: real rendered pixels, up to 3840 across ----
-let scale = auto === 0 ? .6 : auto === 1 ? .72 : 1, slow = 0, quick = 0, hold = 0; const STEPS = [.4, .5, .6, .72, .85, 1];
+let scale = .5, slow = 0, quick = 0, hold = 0, topped = false; const STEPS = [.4, .5, .6, .72, .85, 1]; // starts small and climbs once the card shows it can
 function fit() {
   const w = Math.max(1, innerWidth), h = Math.max(1, innerHeight), a = w / h; let H;
-  if (S.res === 'auto') { const d = Math.min(devicePixelRatio || 1, auto === 0 ? 1 : 2); let W = Math.min(w * d, 3840); H = Math.min(W / a, 2160) * scale; } else H = +S.res;
+  if (S.res === 'auto') { const d = Math.min(devicePixelRatio || 1, q.level === 0 ? 1 : 2); let W = Math.min(w * d, 3840); H = Math.min(W / a, 2160) * scale; } else H = +S.res;
   let W = H * a; if (W > 3840) { W = 3840; H = W / a; } engine.resize(W, H); for (const c of [intro?.cam, race?.cam]) if (c) { c.aspect = a; c.updateProjectionMatrix(); }
 }
 function pace(dt) { // auto mode trades pixels for a steady frame rate
   if (S.res !== 'auto' || paused || !['race', 'fall', 'throat', 'title'].includes(mode)) return; hold -= dt; if (dt > .021) { slow += dt; quick = 0; } else { slow = Math.max(0, slow - dt * .5); quick += dt; }
-  const i = STEPS.indexOf(STEPS.reduce((a, b) => (Math.abs(b - scale) < Math.abs(a - scale) ? b : a))); if (slow > 1.1 && i > 0) { scale = STEPS[i - 1]; slow = 0; quick = 0; hold = 25; fit(); } else if (quick > 9 && hold < 0 && i < STEPS.length - 1) { scale = STEPS[i + 1]; quick = 0; hold = 6; fit(); }
+  const i = STEPS.indexOf(STEPS.reduce((a, b) => (Math.abs(b - scale) < Math.abs(a - scale) ? b : a))); if (slow > 1.1 && i > 0) { scale = STEPS[i - 1]; slow = 0; quick = 0; hold = 25; topped = true; fit(); } else if (quick > (topped ? 9 : 1.6) && hold < 0 && i < STEPS.length - 1) { scale = STEPS[i + 1]; quick = 0; hold = topped ? 6 : 0; fit(); }
 }
 
 const input = new Input(), audio = new Audio(); audio.vol.fx = S.fx; audio.vol.music = S.music; input.bindTouch($('pad'), $('knob'), $('tBoost'), $('tBrake'));
@@ -52,10 +66,16 @@ const bar = f => ($('bar').firstChild.style.width = (f * 100).toFixed(1) + '%');
 const focusFirst = id => { if (input.lastDevice === 'keys' || input.lastDevice === 'pad') $(id).querySelector('button:not([hidden])')?.focus({ preventScroll: true }); };
 
 async function boot() {
-  await document.fonts?.load?.('800 40px "Saira Condensed"').catch(() => { }); q = tier();
-  tex = await World.textures(engine, q, async f => { bar(f * .3); await frame(); });
-  baker = new SkyBaker(engine); spaceSky = await baker.bake(SPACE_SKY, q.level > 2 ? 2048 : q.level > 1 ? 1536 : q.level > 0 ? 1024 : 512, async f => { bar(.3 + f * .6); await frame(); });
-  intro = new Intro(engine, spaceSky, tex, audio, input, q); intro.setShip(S.ship, S.paint, tex); fit(); bar(.96); await frame(); title(); last = performance.now(); loop(last);
+  await Promise.all(['500', '600', '700', '800'].map(w => document.fonts?.load?.(w + ' 40px "Saira Condensed"').catch(() => { }))); 
+  if (!S.picked) { // nothing heavy runs until a level is chosen
+    only('pick'); $('pickList').innerHTML = PICKS.map(([n, d], i) => `<button data-i="${i}"><b>${n}</b><span>${d}</span>${i === auto ? '<em>Suggested for this device</em>' : ''}</button>`).join('');
+    await new Promise(r => $('pickList').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const i = +b.dataset.i; S.qual = String(i); S.res = PICKS[i][2]; S.picked = true; save(); audio.start(); r(); })); $('sQual').value = S.qual; $('sRes').value = S.res; only('load');
+  }
+  q = tier(); engine.setQuality(q); busy(true); if (trouble) $('loadLine').textContent = 'The graphics card had trouble last time, so this start uses Quick graphics. You can raise it again in Settings.';
+  await engine.readyPost(); bar(.05);
+  tex = await World.textures(engine, q, async f => { bar(.05 + f * .25); await frame(); });
+  baker = new SkyBaker(engine); spaceSky = await baker.bake(SPACE_SKY, [512, 768, 1024, 1536][q.level], async f => { bar(.3 + f * .55); await frame(); });
+  intro = new Intro(engine, spaceSky, tex, audio, input, q); intro.setShip(S.ship, S.paint, tex); fit(); await intro.ready(); bar(.96); await frame(); title(); last = performance.now(); loop(last); setTimeout(() => { if (mode === 'title') busy(false); }, 3000);
 }
 
 function title() {
@@ -64,7 +84,7 @@ function title() {
 function dropRace() { if (race) { race.dispose(); race = null; } }
 
 async function loadStage(i, line) {
-  const s = STAGES[i]; mode = 'load'; stageNo = i; only('load'); $('loadPlace').textContent = s.place; $('loadName').textContent = s.name; $('loadLine').textContent = line ?? s.line; bar(0); audio.quiet(); await frame();
+  const s = STAGES[i]; mode = 'load'; stageNo = i; only('load'); busy(true); $('loadPlace').textContent = s.place; $('loadName').textContent = s.name; $('loadLine').textContent = line ?? s.line; bar(0); audio.quiet(); await frame();
   dropRace(); if (world?.stage !== s) { world?.dispose(); q = tier(); engine.setQuality(q); world = await new World(engine, baker, s, q).load(tex, async f => { bar(f); await frame(); }); }
   world.apply(); bar(1);
 }
@@ -73,15 +93,16 @@ function makeRace() {
   race = new Race(world, tex, audio, input, { ship: S.ship, paint: S.paint, rivals: alive, pace: S.pace, assist: S.assist, shake: S.shake, cam: S.cam, laps: trial ? 99 : s.laps, cut: single ? 4 : s.cut, solo: trial });
   race.onFinish = finish; race.onLap = (n, tm) => { const b = S.best[s.id]; if (!b || tm < b) { S.best[s.id] = tm; save(); if (b) race.say('Best lap', 1.4); } }; race.cam.aspect = innerWidth / innerHeight; drawMapBase();
 }
-async function warm() { // draw once behind the loading screen so the first real frame does not hitch
-  race.tour(.1); race.step(.001); race.dress(.001); world.focusSun(race.cam.position, V3(0, 0, 1)); world.weather.update(.001, V3()); fit(); engine.render(world.scene, race.cam); await frame(); engine.cut();
+async function warm() { // compile, then draw once behind the loading screen so the first real frame does not hitch
+  await engine.compile(world.scene, race.cam); await engine.sync();
+  race.tour(.1); race.step(.001); race.dress(.001); world.focusSun(race.cam.position, V3(0, 0, 1)); world.weather.update(.001, V3()); fit(); engine.render(world.scene, race.cam); await engine.sync(); await frame(); engine.cut(); setTimeout(() => { if (S.busy && mode !== 'load') busy(false); }, 4000);
 }
 
-const guard = f => async (...a) => { try { await f(...a); } catch (e) { console.error(e); only(); show('fail', true); $('failWhy').textContent = 'This stage did not load (' + e.message + '). Reload the page, and try a lower detail level in Settings if it happens again.'; mode = 'boot'; } };
+const guard = f => async (...a) => { try { await f(...a); } catch (e) { console.error(e); mode = 'boot'; if (!engine.renderer.getContext().isContextLost()) fail('This stage did not load', 'Try again. If it happens twice, choose a lower Detail in Settings.', null, e.message); } };
 const startRun = guard(async fresh => {
   single = trial = false; audio.start(); if (fresh) S.run = { stage: 0, alive: RIVALS.map((_, i) => i) }; save();
   await loadStage(S.run.stage, fresh ? 'Long-range survey, day 211. Something is out there that the charts do not show.' : null); makeRace(); await warm();
-  if (fresh) { mode = 'fall'; intro.setShip(S.ship, S.paint, tex); intro.begin('fall'); intro.apply(); only('film'); show('card', false); show('skip', true); $('say').textContent = ''; t = 0; input.flush(); $('skip').blur(); } else tour();
+  if (fresh) { mode = 'fall'; intro.setShip(S.ship, S.paint, tex); await intro.ready(); intro.begin('fall'); intro.apply(); only('film'); show('card', false); show('skip', true); $('say').textContent = ''; t = 0; input.flush(); $('skip').blur(); } else tour();
 });
 const startSingle = guard(async i => { single = true; audio.start(); await loadStage(i); makeRace(); await warm(); tour(); });
 function tour() {
@@ -185,6 +206,6 @@ function padNav() { if (!input.pad) return; const up = input.padTook(12), dn = i
 function loop(now) { raf = requestAnimationFrame(loop); const raw = (now - last) / 1000; last = now; const dt = clamp(raw, .001, .05); U.uTime.value = (U.uTime.value + (paused ? 0 : dt)) % 3600; if (raw < .2) { fpsA = lerp(fpsA, raw * 1000, .05); pace(raw); } if (mode !== 'load' && mode !== 'boot') tick(dt); }
 
 let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if (intro) fit(); }, 120); }); document.addEventListener('visibilitychange', () => { if (document.hidden) pause(true); });
-canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); show('fail', true); $('failWhy').textContent = 'The graphics card stopped responding. Reload the page and choose a lower resolution or detail in Settings.'; });
+canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); mode = 'boot'; cancelAnimationFrame(raf); audio.quiet(); S.lost = true; S.busy = false; save(); fail('The graphics card stopped responding', 'Infall will use Quick graphics next time so this does not repeat. Press Try again. If the page stays dark after that, restart the browser first.', null); });
 window.infall = { engine, S, input, U, get race() { return race; }, get world() { return world; }, get intro() { return intro; }, get mode() { return mode; }, stop: () => cancelAnimationFrame(raf), tick, startSingle, startRun, title, grid, STAGES, Track };
-boot();
+boot().catch(e => { console.error(e); if (!engine.renderer.getContext().isContextLost()) fail('Infall could not start', 'Try again, and choose a lighter graphics level if you are asked.', null, e.message); });

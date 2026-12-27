@@ -6,10 +6,12 @@
 <meta name="claude:search" content="A 3D space racing game that runs in the browser. You fly a ship into a ray-traced black hole, fall through, and race anti-gravity craft across six stages where the slowest are fed back to the hole. Banked loops, jumps, boost pads, rivals, a hangar, controller and touch support, and rendering up to 4K. Similar in feel to futuristic hover racers.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="author" content="Produced by Jack Orville Rose Jr.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@500;600;700;800&family=Saira:wght@400;500;600&display=swap">
+<meta name="description" content="Infall: fall through a black hole, then race anti-gravity ships through six stages, in up to 4K. Produced by Jack Orville Rose Jr.">
+<meta name="producer" content="Produced by Jack Orville Rose Jr.">
+<link rel="icon" href="art/icon.png"><link rel="apple-touch-icon" href="art/icon.png">
+<link rel="stylesheet" href="fonts/saira.css">
 <!-- INFALL. Produced by Jack Orville Rose Jr. -->
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js"}}</script>
+<script type="importmap">{"imports":{"three":"./js/vendor/three.module.min.js"}}</script>
 <style>
 :root{color-scheme:dark;--ink:#f4efe6;--dim:#c3bcb0;--hot:#ff5a36;--line:rgba(244,239,230,.26);--pane:rgba(10,8,8,.78);--disp:"Saira Condensed","Arial Narrow",sans-serif}
 *{box-sizing:border-box;min-width:0}
@@ -109,7 +111,7 @@ input[type=range]{width:100%;height:44px;accent-color:var(--hot)}input[type=chec
 <section class="ui sheet" id="settings" hidden><div>
   <h2>Settings</h2>
   <div class="row"><label for="sRes">Resolution<small id="resNote">Pixels drawn before scaling to your screen</small></label><select id="sRes"><option value="auto">Auto, up to 4K</option><option value="720">720p</option><option value="1080">1080p</option><option value="1440">1440p</option><option value="2160">4K, 3840 × 2160</option></select></div>
-  <div class="row"><label for="sQual">Detail<small>Changes apply to the next stage you load</small></label><select id="sQual"><option value="auto">Auto</option><option value="0">Low</option><option value="1">Medium</option><option value="2">High</option><option value="3">Ultra</option></select></div>
+  <div class="row"><label for="sQual">Detail<small>Changes apply to the next stage you load</small></label><select id="sQual"><option value="0">Quick</option><option value="1">Balanced</option><option value="2">High</option><option value="3">Ultra</option></select></div>
   <div class="row"><label for="sPace">Rivals</label><select id="sPace"><option value="0">Easy</option><option value="1">Normal</option><option value="2">Hard</option></select></div>
   <div class="row"><label for="sAssist">Steering help<small>How much the ship follows the road by itself</small></label><input type="range" id="sAssist" min="0" max="1" step="0.05"></div>
   <div class="row"><label for="sFx">Effects volume</label><input type="range" id="sFx" min="0" max="1" step="0.05"></div>
@@ -197,10 +199,18 @@ body.touch #fps{bottom:auto;top:70px}body.touch #spd{bottom:14px;width:190px}bod
 </style>
 <section class="ui sheet" id="pause" hidden><div><h2>Paused</h2><nav class="menu" aria-label="Pause menu"><button id="pGo">Resume</button><button id="pRe">Restart stage</button><button id="pSet">Settings</button><button id="pCtl">Controls</button><button id="pQuit">Quit to title</button></nav></div></section>
 <section class="ui sheet" id="result" hidden><div><h2 id="rHead"></h2><p class="lead" id="rLead"></p><table><tbody id="rRows"></tbody></table><div class="acts"><button class="act main" id="rNext">Next stage</button><button class="act" id="rAgain">Race again</button><button class="act" id="rQuit">Quit to title</button></div></div></section>
-<section class="ui sheet" id="fail" hidden><div><h2>This device cannot run it</h2><p id="failWhy" style="max-width:52ch"></p></div></section>
+<style>
+#pick .opts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:20px}#pick .opts button{border:1.5px solid var(--line);background:rgba(20,15,13,.7);padding:14px 16px;min-height:92px}#pick .opts button:hover,#pick .opts button:focus-visible{background:var(--ink);color:#120d0a}
+#pick b{font:700 27px/1.1 var(--disp);display:block}#pick .opts span{font-size:15px;line-height:1.35;display:block}#pick em{font:600 16px/1.3 var(--disp);color:var(--hot)}#pick button:hover em,#pick button:focus-visible em{color:inherit}
+#pick,#fail{background:radial-gradient(90vmin 60vmin at 78% 46%,#2a1408 0,#150a06 42%,#050404 72%)}
+#fail ol{padding-left:1.2em;max-width:56ch;margin:14px 0 0}#fail li{margin-bottom:8px}#fail small{display:block;color:var(--dim);font-size:14px;margin-top:16px;overflow-wrap:anywhere;max-width:70ch}
+@media(max-width:480px){#pick .opts{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="ui sheet" id="pick" hidden><div><h2>Choose your graphics</h2><p id="pickNote">Nothing heavy has loaded yet. You can change this later in Settings.</p><div class="opts" id="pickList"></div></div></section>
+<section class="ui sheet" id="fail" hidden><div><h2 id="failHead">Infall could not start</h2><p id="failWhy" style="max-width:56ch"></p><ol id="failSteps" hidden></ol><div class="acts"><button class="act main" id="failGo" onclick="location.reload()">Try again</button></div><small id="failRaw"></small></div></section>
 
 <script>
-addEventListener('error',e=>{if(window.infall||(e.target&&e.target.tagName&&e.target.tagName!=='SCRIPT'))return;const f=document.getElementById('fail');f.hidden=false;document.getElementById('load').hidden=true;document.getElementById('failWhy').textContent='The game did not start: '+(e.message||'a file did not load')+'. Check your connection and reload the page.'},true);
+addEventListener('error',e=>{if(window.infall||(e.target&&e.target.tagName&&e.target.tagName!=='SCRIPT'))return;const f=document.getElementById('fail');f.hidden=false;document.getElementById('load').hidden=true;document.getElementById('failWhy').textContent=(e.message||'A file did not load')+'. Check your connection, then try again.'},true);
 </script>
 <script type="module" src="js/main.js"></script>
 </body>

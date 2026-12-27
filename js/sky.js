@@ -2,6 +2,7 @@
 // Paints each world's whole sky into a cube map once at load: stars, dust lanes, planets with rings,
 // lit clouds, aurora, and the Horizon (a ray-bent black hole) hanging over every stage.
 import * as THREE from 'three';
+import { U } from './engine.js';
 import { NOISE, HEAT, STARS, HOLE } from './glsl.js';
 
 const FS = /* glsl */`
@@ -21,7 +22,8 @@ vec3 deepSpace(vec3 rd){
     c+=starLayer(rd,330.,.06,uPx*.42,9.)*.085;
     c*=uStar;
   }
-  if(uNeb>0.){
+  #ifdef NEBULA
+  {
     vec3 bn=normalize(vec3(.35,.82,-.45));float band=exp(-pow(dot(rd,bn)*2.6,2.));
     vec3 q=rd*2.3+vec3(3.1,1.7,.4);vec3 w=vec3(fbm(q,5),fbm(q+4.,5),fbm(q+9.,5));
     float a=fbm(q+w*1.9,7),b=fbm(q*1.8+w.zxy*2.4+3.,7),dust=ridged(q*1.5+w*1.2,6);
@@ -31,10 +33,12 @@ vec3 deepSpace(vec3 rd){
     n*=1.-.86*smoothstep(.42,.72,dust*(.55+.6*band));
     c=c*(1.-.7*smoothstep(.42,.72,dust)*band)+n*uNeb;
   }
+  #endif
   return c;
 }
 
 // type 0 gas giant with bands and storms, 1 rock and ice with craters, 2 ocean world with clouds
+#if defined(PL1)||defined(PL2)
 vec3 planetSkin(vec3 n,float ty,vec3 A,vec3 B,vec3 Cc,out float bump){
   bump=0.;
   if(ty<.5){
@@ -48,7 +52,7 @@ vec3 planetSkin(vec3 n,float ty,vec3 A,vec3 B,vec3 Cc,out float bump){
   }
   if(ty<1.5){
     float a=fbm(n*3.2,8),r=ridged(n*5.,7);float cr=0.;
-    for(int i=0;i<3;i++){float s=5.*pow(2.1,float(i));vec3 p=n*s,ip=floor(p);vec3 o=h33(ip+float(i)*9.);float d=length(fract(p)-.3-.4*o);float R=.12+.2*o.x;cr+=(smoothstep(R,R*.82,d)*-.5+smoothstep(R*1.25,R,d)*.45)/float(i+1);}
+    for(int i=uZero;i<3;i++){float s=5.*pow(2.1,float(i));vec3 p=n*s,ip=floor(p);vec3 o=h33(ip+float(i)*9.);float d=length(fract(p)-.3-.4*o);float R=.12+.2*o.x;cr+=(smoothstep(R,R*.82,d)*-.5+smoothstep(R*1.25,R,d)*.45)/float(i+1);}
     bump=a*.8+r*.4+cr*.45;return mix(A,B,smoothstep(.35,.65,a+.25*cr))*(.65+.5*r)+Cc*max(cr,0.)*.1;
   }
   float l=fbm(n*2.1+4.,9);float cl=fbm(n*3.+vec3(fbm(n*4.,5))*1.8,8);
@@ -90,11 +94,12 @@ vec4 planet(vec3 rd,vec3 dir,float R,float ty,vec3 A,vec3 B,vec3 Cc,vec3 ax,floa
   }
   return o;
 }
-
+#endif
+#ifdef AURORA
 vec3 aurora(vec3 rd){
   if(rd.y<.03)return vec3(0);
   vec3 c=vec3(0);float j=h21(rd.xy*917.+rd.z*77.);
-  for(int i=0;i<44;i++){
+  for(int i=uZero;i<44;i++){
     float f=(float(i)+j)/44.,h=1.+f*1.5;vec2 p=rd.xz/(rd.y+.06)*h*.62;
     vec2 w=vec2(fbm(vec3(p*.7,1.),4),fbm(vec3(p*.7,8.),4))*2.4;
     float a=1.-abs(vn(vec3(p*.62+w,2.))*2.-1.);a=pow(a,9.);
@@ -104,14 +109,15 @@ vec3 aurora(vec3 rd){
   }
   return c*.16*uAur*smoothstep(.03,.22,rd.y);
 }
-
+#endif
+#ifdef CLOUDS
 vec4 clouds(vec3 rd,vec3 behind){
   if(rd.y<.012)return vec4(0,0,0,1);
   vec3 L=vec3(0);float T=1.;const int N=26;
   float t0=uCloudH/(rd.y+.02),t1=(uCloudH*1.55)/(rd.y+.02);float dt=(t1-t0)/float(N);
   float j=h21(rd.xz*733.+rd.y*51.);
   float mu=dot(rd,uSunDir);float ph=.35+1.9*pow(max(mu,0.),10.)+.7*pow(max(mu,0.),3.);
-  for(int i=0;i<N;i++){
+  for(int i=uZero;i<N;i++){
     float t=t0+dt*(float(i)+j);vec3 p=rd*t;float hf=float(i)/float(N);
     vec3 q=p*.42;float d=fbm(q+vec3(0.,0.,1.7)+1.3*vec3(vn(q*.7),0.,vn(q*.7+5.)),7)-(1.-uCover);
     d-=.18*abs(hf*2.-.8);
@@ -126,14 +132,15 @@ vec4 clouds(vec3 rd,vec3 behind){
   float fade=smoothstep(.012,.10,rd.y);
   return vec4(L*fade,mix(1.,T,fade));
 }
-
-vec3 world(vec3 rd,bool bodies){
+#endif
+vec3 world(vec3 rd){
   vec3 c=deepSpace(rd);
-  float mu=dot(rd,uSunDir);
-  if(bodies){
-    if(uP2R>0.){vec4 p=planet(rd,uP2D,uP2R,uP2Type,uP2A,uP2B,vec3(.6),vec3(.1,1.,.2),0.);c=c*(1.-p.a)+p.rgb;}
-    if(uP1R>0.){vec4 p=planet(rd,uP1D,uP1R,uP1Type,uP1A,uP1B,uP1C,uP1N,uP1Ring);c=c*(1.-p.a)+p.rgb;}
-  }
+  #ifdef PL2
+  {vec4 p=planet(rd,uP2D,uP2R,PL2,uP2A,uP2B,vec3(.6),vec3(.1,1.,.2),0.);c=c*(1.-p.a)+p.rgb;}
+  #endif
+  #ifdef PL1
+  {vec4 p=planet(rd,uP1D,uP1R,PL1,uP1A,uP1B,uP1C,uP1N,uP1Ring);c=c*(1.-p.a)+p.rgb;}
+  #endif
   return c;
 }
 
@@ -142,7 +149,8 @@ void main(){
   vec3 c=vec3(0);float hidden=0.;vec3 disc=vec3(0);bool ate=false;
   vec3 v=rd;
   float mu=dot(rd,uSunDir);
-  if(uHoleSize>0.){
+  #ifdef HOLED
+  {
     float ang=acos(clamp(dot(rd,uHoleDir),-1.,1.));
     if(ang<uHoleSize*7.){
       vec3 n=uHoleN,x=normalize(cross(n,uHoleDir)),z=cross(x,n);
@@ -154,7 +162,8 @@ void main(){
       disc*=smoothstep(uHoleSize*7.,uHoleSize*6.,ang);
     }
   }
-  c=ate?vec3(0):world(v,true);
+  #endif
+  c=ate?vec3(0):world(v);
   c=c*(1.-hidden)+disc*uHoleGain;
   // air
   float y=rd.y;
@@ -169,8 +178,12 @@ void main(){
   float sd=acos(clamp(mu,-1.,1.));
   vec3 sun=uSunCol*(smoothstep(uSunSize*1.08,uSunSize*.92,sd)*60.+exp(-sd/uSunSize*1.4)*2.2);
   if(!ate)c+=sun*(1.-hidden);
-  if(uAur>0.)c+=aurora(rd)*(ate?.08:1.)*(1.-.7*hidden);
-  if(uCloud>0.){vec4 k=clouds(rd,c);c=c*mix(1.,k.a,uCloud)+k.rgb*uCloud;}
+  #ifdef AURORA
+  c+=aurora(rd)*(ate?.08:1.)*(1.-.7*hidden);
+  #endif
+  #ifdef CLOUDS
+  {vec4 k=clouds(rd,c);c=c*mix(1.,k.a,uCloud)+k.rgb*uCloud;}
+  #endif
   if(uHaze>0.){float hz=exp(-max(y,0.)*uHaze*2.2);c=mix(c,uHor+uSunCol*pow(max(mu,0.),6.)*.12*uFog,hz*.72);}
   c+=uGlowCol*uGlow*exp(-abs(y)*7.)*.35;
   if(y<0.)c=mix(c,uGnd,smoothstep(0.,.16,-y)*step(.0001,uHaze));
@@ -190,10 +203,9 @@ const dir = (a = [0, 1, 0]) => new THREE.Vector3(...a).normalize();
 export class SkyBaker {
   constructor(engine) {
     this.e = engine;
-    const u = this.u = { uFace: { value: new THREE.Matrix3() }, uDiskT: { value: 40 } };
+    const u = this.u = { uZero: U.uZero, uFace: { value: new THREE.Matrix3() }, uDiskT: { value: 40 } };
     for (const k of 'uPx uStar uNeb uCloud uCover uAur uSunSize uHaze uHoleSize uP1R uP2R uFog uCloudH uP1Ring uP1Type uP2Type uGlow uHoleGain'.split(' ')) u[k] = { value: 0 };
     for (const k of 'uZen uHor uGnd uSunDir uSunCol uNebA uNebB uCloudCol uCloudDark uAurA uAurB uHoleDir uHoleN uP1D uP2D uP1A uP1B uP1C uP2A uP2B uP1N uGlowCol'.split(' ')) u[k] = { value: new THREE.Vector3() };
-    this.mat = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, uniforms: u, depthTest: false, depthWrite: false, blending: THREE.NoBlending });
     this.pm = new THREE.PMREMGenerator(engine.renderer);
   }
   set(s) {
@@ -208,22 +220,22 @@ export class SkyBaker {
     if (s.p1) { d('uP1D', s.p1.dir); c('uP1A', s.p1.a); c('uP1B', s.p1.b); c('uP1C', s.p1.c); d('uP1N', s.p1.axis ?? [0.3, 1, 0.2]); }
     if (s.p2) { d('uP2D', s.p2.dir); c('uP2A', s.p2.a); c('uP2B', s.p2.b); }
     v('uDiskT', s.diskT ?? 40);
+    const D = {}, f = n => (+n).toFixed(1); if (s.nebula) D.NEBULA = 1; if (s.clouds) D.CLOUDS = 1; if (s.aurora) D.AURORA = 1; if (s.hole) D.HOLED = 1; if (s.p1) D.PL1 = f(s.p1.type ?? 0); if (s.p2) D.PL2 = f(s.p2.type ?? 1);
+    this.mat?.dispose(); this.mat = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, uniforms: u, defines: D, depthTest: false, depthWrite: false, blending: THREE.NoBlending });
   }
-  // Paint one face, in tiles so slower graphics chips stay responsive.
-  face(rt, f, size, tiles, onTile) {
-    const m = FACES[f], r = this.e.renderer;
-    this.u.uFace.value.set(m[0][0], m[1][0], m[2][0], m[0][1], m[1][1], m[2][1], m[0][2], m[1][2], m[2][2]);
-    this.e.quad.material = this.mat;
-    const st = size / tiles;
-    return (function* (self) {
-      for (let y = 0; y < tiles; y++) for (let x = 0; x < tiles; x++) {
-        self.e.quad.material = self.mat;
-        rt.scissorTest = true; rt.scissor.set(x * st, y * st, st, st); rt.viewport.set(0, 0, size, size);
-        r.setRenderTarget(rt, f); r.render(self.e.qScene, self.e.qCam);
-        yield;
+  // Paint one face in tiles. Each tile is waited for and timed, so a slow graphics card is given smaller ones.
+  async face(rt, f, size, step) {
+    const m = FACES[f], r = this.e.renderer; this.u.uFace.value.set(m[0][0], m[1][0], m[2][0], m[0][1], m[1][1], m[2][1], m[0][2], m[1][2], m[2][2]);
+    for (let y = 0; y < size;) {
+      const st = Math.min(this.tile, size), h = Math.min(st, size - y); let worst = 0;
+      for (let x = 0; x < size; x += st) {
+        this.e.quad.material = this.mat; rt.scissorTest = true; rt.scissor.set(x, y, Math.min(st, size - x), h); rt.viewport.set(0, 0, size, size);
+        const t = performance.now(); r.setRenderTarget(rt, f); r.render(this.e.qScene, this.e.qCam); await this.e.sync(); worst = Math.max(worst, performance.now() - t);
       }
-      rt.scissorTest = false;
-    })(this);
+      y += h; if (worst > 45) this.tile = Math.max(32, this.tile >> 1); else if (worst < 14) this.tile = Math.min(512, this.tile << 1);
+      if (step) await step((f + y / size) / 6);
+    }
+    rt.scissorTest = false;
   }
   // Async: returns { cube, env, fog }.
   async bake(cfg, size, step) {
@@ -231,13 +243,12 @@ export class SkyBaker {
     const mk = (s, mip) => new THREE.WebGLCubeRenderTarget(s, { type: THREE.HalfFloatType, generateMipmaps: mip, minFilter: mip ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false });
     const cube = mk(size, false);
     this.u.uPx.value = Math.max(1.45 / size, 0.0008);
-    const tiles = size >= 1024 ? 4 : size >= 512 ? 2 : 1;
-    let k = 0;
-    for (let f = 0; f < 6; f++) for (const _ of this.face(cube, f, size, tiles)) { k++; if (step) await step(k / (6 * tiles * tiles)); }
+    this.tile = 64; await this.e.ready(this.mat);
+    for (let f = 0; f < 6; f++) await this.face(cube, f, size, step);
     // small soft copy for fog, without the sun's disc or stars
     const keep = [this.u.uSunSize.value, this.u.uStar.value]; this.u.uSunSize.value = 0.0001; this.u.uStar.value = 0; this.u.uPx.value = 0.02;
     const fog = mk(16, false);
-    for (let f = 0; f < 6; f++) for (const _ of this.face(fog, f, 16, 1));
+    for (let f = 0; f < 6; f++) await this.face(fog, f, 16);
     [this.u.uSunSize.value, this.u.uStar.value] = keep;
     const env = this.pm.fromCubemap(cube.texture);
     this.e.renderer.setRenderTarget(null);

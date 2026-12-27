@@ -8,9 +8,9 @@ import { NOISE } from './glsl.js';
 const PN = /* glsl */`
 float ph(vec2 p,float P){return h21(mod(p,P)+.37);}
 float pn(vec2 p,float P){vec2 i=floor(p),f=fract(p);f=f*f*f*(f*(f*6.-15.)+10.);return mix(mix(ph(i,P),ph(i+vec2(1,0),P),f.x),mix(ph(i+vec2(0,1),P),ph(i+vec2(1,1),P),f.x),f.y);}
-float pf(vec2 u,float P,int o){float s=0.,a=.5;for(int i=0;i<9;i++){if(i>=o)break;s+=a*pn(u*P,P);P*=2.;a*=.5;u+=.137;}return s;}
-float pr(vec2 u,float P,int o){float s=0.,a=.5;for(int i=0;i<9;i++){if(i>=o)break;float n=1.-abs(pn(u*P,P)*2.-1.);s+=a*n*n;P*=2.;a*=.52;u+=.171;}return s;}
-vec3 vor(vec2 u,float P){vec2 p=u*P,i=floor(p),f=fract(p);float a=9.,b=9.,id=0.;for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 g=vec2(x,y),c=mod(i+g,P);vec2 r=g+h22(c+.5)-f;float d=dot(r,r);if(d<a){b=a;a=d;id=h21(c+3.1);}else if(d<b)b=d;}return vec3(sqrt(a),sqrt(b),id);}
+float pf(vec2 u,float P,int o){float s=0.,a=.5;for(int i=uZero;i<o;i++){s+=a*pn(u*P,P);P*=2.;a*=.5;u+=.137;}return s;}
+float pr(vec2 u,float P,int o){float s=0.,a=.5;for(int i=uZero;i<o;i++){float n=1.-abs(pn(u*P,P)*2.-1.);s+=a*n*n;P*=2.;a*=.52;u+=.171;}return s;}
+vec3 vor(vec2 u,float P){vec2 p=u*P,i=floor(p),f=fract(p);float a=9.,b=9.,id=0.;for(int y=uZero-1;y<=1;y++)for(int x=uZero-1;x<=1;x++){vec2 g=vec2(x,y),c=mod(i+g,P);vec2 r=g+h22(c+.5)-f;float d=dot(r,r);if(d<a){b=a;a=d;id=h21(c+3.1);}else if(d<b)b=d;}return vec3(sqrt(a),sqrt(b),id);}
 `;
 
 // Each returns vec3(height, roughness, shade).
@@ -27,7 +27,7 @@ const KINDS = {
     return vec3(h,r,s);`,
   metal: `
     float h=0.,s=.75,r=.38;vec2 p=u;float P=4.;float ed=1.;float idd=0.;
-    for(int i=0;i<4;i++){vec2 c=floor(p*P),f=fract(p*P);float k=h21(mod(c,P)+float(i)*7.3);
+    for(int i=uZero;i<4;i++){vec2 c=floor(p*P),f=fract(p*P);float k=h21(mod(c,P)+float(i)*7.3);
       float e=min(min(f.x,1.-f.x),min(f.y,1.-f.y))/P;
       if(k>.46+.13*float(i)||i==0){h+=(k-.5)*.45/float(i+1);float sm=smoothstep(.0006,.0026,e);ed=min(ed,sm);idd=k;}
       P*=2.;}
@@ -60,11 +60,11 @@ const KINDS = {
 
 const VS = `varying vec2 vUv;void main(){vUv=position.xy*.5+.5;gl_Position=vec4(position.xy,0.,1.);}`;
 
-export function bakeTexture(engine, kind, size, bump = 1) {
+export async function bakeTexture(engine, kind, size, bump = 1) {
   const r = engine.renderer;
   const hm = engine.shader(`varying vec2 vUv;${NOISE}${PN}vec3 k(vec2 u){${KINDS[kind]}}void main(){gl_FragColor=vec4(k(vUv),1.);}`, {});
   const a = new THREE.WebGLRenderTarget(size, size, { type: THREE.HalfFloatType, depthBuffer: false, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
-  engine.pass(hm, a);
+  await engine.ready(hm); engine.pass(hm, a); await engine.sync();
   const nm = engine.shader(`varying vec2 vUv;uniform sampler2D t;uniform float px,k;
     float H(vec2 o){return texture2D(t,vUv+o*px).r;}
     void main(){float dx=(H(vec2(1,0))-H(vec2(-1,0)))*2.+H(vec2(1,1))-H(vec2(-1,1))+H(vec2(1,-1))-H(vec2(-1,-1));
@@ -72,7 +72,7 @@ export function bakeTexture(engine, kind, size, bump = 1) {
       vec3 n=normalize(vec3(-dx*k,-dy*k,1.));vec3 c=texture2D(t,vUv).rgb;gl_FragColor=vec4(n.xy*.5+.5,clamp(c.g,0.,1.),clamp(c.b,0.,1.));}`,
     { t: { value: a.texture }, px: { value: 1 / size }, k: { value: bump * size / 1024 * 3 } });
   const o = new THREE.WebGLRenderTarget(size, size, { type: THREE.UnsignedByteType, depthBuffer: false, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, anisotropy: engine.maxAniso });
-  engine.pass(nm, o);
+  await engine.ready(nm); engine.pass(nm, o); await engine.sync();
   a.dispose(); hm.dispose(); nm.dispose();
   o.texture.userData = { shared: true };
   return o.texture;
