@@ -40,10 +40,10 @@ export class Race {
   player(c, dt, I) {
     const T = this.track, f = T.at(c.d, this.f), ch = c.ch, live = this.live && !c.done;
     if (c.wreck > 0) { c.wreck -= dt; c.v *= Math.exp(-2 * dt); if (c.wreck <= 0) { c.wreck = 0; c.hull = .55; c.energy = .4; c.x = 0; c.vx = 0; c.yaw = 0; c.v = 60; c.safe = 1.6; c.ship.obj.visible = true; c.head.reset = true; } }
-    const th = c.wreck ? 0 : I.thrust, br = I.brake, wantB = I.boost && live && !c.wreck && c.energy > .012 && c.v > 25;
+    const th = c.wreck ? 0 : I.thrust, br = I.brake, wantB = I.boost && live && !c.wreck && c.energy > .012 && c.v > 70;
     if (wantB && !c.boosting && c.energy > .06) { c.boosting = 1; this.audio.boostOn(); this.input.rumble(.3, .8, 180); } if (!wantB) c.boosting = 0;
     let top = TOP * ch.top * th, rate = c.v < top ? .62 * ch.acc : .20;
-    if (c.boosting) { top = Math.max(top, 294 * ch.top); rate = 1.25; c.energy -= .185 * dt; } else if (live) c.energy = Math.min(1, c.energy + .030 * dt);
+    if (c.boosting) { top = Math.max(top, 294 * ch.top); rate = .85; c.energy -= .185 * dt; } else if (live) c.energy = Math.min(1, c.energy + .030 * dt);
     if (c.padT > 0) { top += 78 * Math.min(1, c.padT); rate = Math.max(rate, 1.5); c.padT -= dt * .8; }
     if (c.slip) top *= 1.035;
     if (!live) { top = this.over || c.done ? TOP * .62 : 0; rate = c.done ? .5 : 2; }
@@ -157,9 +157,9 @@ export class Race {
   // The losers go up into the dark. list: ships to take, t: seconds since it began
   take(list, t, dt) {
     const H = (this._h ??= V3()).set(...this.stage.sky.holeDir).normalize();
-    list.forEach((c, i) => { const q = Math.max(0, t - i * .25), o = c.ship.obj; if (!c.t0) { c.t0 = c.w.clone(); c.q0 = o.quaternion.clone(); } const a = Math.pow(q, 2.6) * 26, s = 1 + Math.pow(q, 2.4) * .16; const p = c.t0.clone().addScaledVector(c.up, Math.min(22, q * q * 5)).addScaledVector(H, a); o.position.copy(p); this._m.lookAt(V3(), H, c.up); const e = new THREE.Quaternion().setFromRotationMatrix(this._m).multiply(new THREE.Quaternion().setFromAxisAngle(V3(0, 1, 0), Math.PI)); o.quaternion.copy(c.q0).slerp(e, smooth(0, 1.6, q)); o.rotateZ(Math.sin(q * 3) * .4 * q); o.scale.set(1 / Math.sqrt(s), 1 / Math.sqrt(s), s); c.w.copy(p); o.updateMatrixWorld(); c.head.a.copy(p); c.head.b.copy(p); c.head.power = .8; c.ship.thrust(1, .6, dt); });
-    const v = list[0], cam = this.cam, X = V3().crossVectors(H, V3(0, 1, 0)).normalize(), base = v.t0.clone().addScaledVector(v.up, 6).addScaledVector(H, -17).addScaledVector(X, 7); base.y = Math.max(base.y, this.world.ground(base.x, base.z) + 6);
-    cam.position.copy(base); cam.up.set(0, 1, 0); cam.lookAt(v.w.clone().lerp(base.clone().addScaledVector(H, 200), smooth(1.4, 3, t) * .75)); cam.fov = lerp(62, 46, smooth(.5, 3.4, t)); cam.updateProjectionMatrix();
+    list.forEach((c, i) => { const q = Math.max(0, t - i * .25), o = c.ship.obj; if (!c.t0) { c.t0 = c.w.clone(); c.q0 = o.quaternion.clone(); } const a = q * q * 2.6 + Math.pow(q, 3.6) * 2.4, s = 1 + Math.pow(q, 2.4) * .10; const p = c.t0.clone().addScaledVector(c.up, Math.min(22, q * q * 5)).addScaledVector(H, a); o.position.copy(p); this._m.lookAt(V3(), H, c.up); const e = new THREE.Quaternion().setFromRotationMatrix(this._m).multiply(new THREE.Quaternion().setFromAxisAngle(V3(0, 1, 0), Math.PI)); o.quaternion.copy(c.q0).slerp(e, smooth(0, 1.6, q)); o.rotateZ(Math.sin(q * 3) * .4 * q); o.scale.set(1 / Math.sqrt(s), 1 / Math.sqrt(s), s); c.w.copy(p); o.updateMatrixWorld(); c.head.a.copy(p); c.head.b.copy(p); c.head.power = .8; c.ship.thrust(1, .6, dt); });
+    const v = list[0], cam = this.cam, X = V3().crossVectors(H, V3(0, 1, 0)).normalize(), base = v.t0.clone().addScaledVector(v.up, 3.2).addScaledVector(H, -15).addScaledVector(X, 6); base.y = Math.max(base.y, this.world.ground(base.x, base.z) + 6);
+    cam.position.copy(base); cam.up.set(0, 1, 0); cam.lookAt(v.w.clone().lerp(base.clone().addScaledVector(H, 200), smooth(1.8, 3.6, t) * .4)); cam.fov = lerp(62, 46, smooth(.5, 3.4, t)); cam.updateProjectionMatrix();
   }
 
   // Three shots before the start. Returns false once finished.

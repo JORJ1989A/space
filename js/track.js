@@ -334,7 +334,7 @@ float tun(float s){float k=0.;for(int i=0;i<3;i++)k=max(k,smoothstep(-25.,30.,s-
       float I=(ln*.20+.012)*(1.-h)*(.12+near*2.2)+fr*.018*(1.-h)+top*.16;gl_FragColor=vec4(uAccent*I*uStrip*fogT(),1.);}`, { m: GLOW_BLEND });
   const pad = sm('', `void main(){float y=vS.y/15.,x=vS.x;float f=fract(y*3.-abs(x)*.42-uTime*2.6);float c=smoothstep(.02,.10,f)*smoothstep(.62,.50,f);
       float e=smoothstep(1.,.93,abs(x))*smoothstep(0.,.03,y)*smoothstep(1.,.97,y);float rim=smoothstep(.90,.95,abs(x));float I=(c*(.35+.9*y)+rim*1.1+.05)*e;
-      vec3 d=vWp-cameraPosition;gl_FragColor=vec4(uAccent2*I*7.*fogT(),1.);}`, { m: { ...GLOW_BLEND, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 } });
+      vec3 d=vWp-cameraPosition;gl_FragColor=vec4(uAccent2*I*4.5*fogT(),1.);}`, { m: { ...GLOW_BLEND, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 } });
   const charge = sm('', `void main(){float x=vS.x,y=vS.y;float e=smoothstep(1.,.9,abs(x))*smoothstep(0.,6.,y)*smoothstep(170.,164.,y);float b=smoothstep(.5,.9,sin(y*1.1-uTime*14.))*.5;float rim=smoothstep(.86,.95,abs(x))*1.4;
       vec2 g=abs(fract(vec2(x*3.,y*.5))-.5);float gr=smoothstep(.42,.5,max(g.x,g.y))*.35;gl_FragColor=vec4(vec3(.16,1.,.62)*(b*(1.-abs(x))+rim+gr)*e*2.6*fogT(),1.);}`, { m: { ...GLOW_BLEND, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 } });
   return { road, hull, strip, fence, pad, charge };

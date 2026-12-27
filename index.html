@@ -34,14 +34,14 @@ h1,h2,h3,p{margin:0}
 .mark i:nth-child(1){transform:scaleY(1)}.mark i:nth-child(2){transform:scaleY(1.02)}.mark i:nth-child(3){transform:scaleY(1.09)}.mark i:nth-child(4){transform:scaleY(1.24)}.mark i:nth-child(5){transform:scaleY(1.52)}.mark i:nth-child(6){transform:scaleY(2.02) skewX(-3deg)}
 #title .sub{font-size:clamp(16px,1.6vw,20px);max-width:23em;color:var(--ink);text-shadow:0 1px 12px #000}
 .menu{display:grid;gap:2px;justify-items:start}
-.menu button{font:700 clamp(23px,2.7vw,34px)/1 var(--disp);padding:9px 0;min-height:44px;color:var(--dim);text-shadow:0 1px 14px #000;transition:color .15s,transform .15s}
+.menu button{font:700 clamp(22px,min(2.7vw,4.3vh),34px)/1 var(--disp);padding:8px 0;min-height:44px;color:var(--dim);text-shadow:0 1px 14px #000;transition:color .15s,transform .15s}
 .menu button:hover,.menu button:focus-visible{color:var(--ink);transform:translateX(8px)}
 .menu .go{color:var(--ink);background:var(--hot);color:#160603;padding:12px 22px;margin-bottom:8px;text-shadow:none}
 .menu .go:hover,.menu .go:focus-visible{color:#160603;background:#ff7a5b}
 #title footer{font-size:14px;color:var(--dim);text-shadow:0 1px 8px #000}
 .low{display:grid;gap:clamp(12px,2.6vh,26px)}
 @media (max-width:640px){#title{background:linear-gradient(0deg,rgba(5,4,4,.8),rgba(5,4,4,0) 75%)}#hangar{background:linear-gradient(0deg,rgba(5,4,4,.88),rgba(5,4,4,.3) 70%,transparent)}}
-@media (max-height:560px){.mark{font-size:54px;height:1.7em}.menu button{font-size:21px;padding:4px 0;min-height:38px}#title .sub{display:none}}
+@media (max-height:560px){.mark{font-size:50px;height:1.7em}.menu button{font-size:20px;padding:2px 0;min-height:34px}#title .menu{grid-template-columns:auto auto;justify-content:start;column-gap:34px}#title .go{grid-column:1/-1}#title .sub{display:none}}
 </style>
 <section class="ui" id="title" hidden>
   <h1 class="mark" aria-label="Infall"><i>I</i><i>N</i><i>F</i><i>A</i><i>L</i><i>L</i></h1>
@@ -54,6 +54,7 @@ h1,h2,h3,p{margin:0}
       <button id="bHangar">Hangar</button>
       <button id="bCtl">Controls</button>
       <button id="bSet">Settings</button>
+      <button id="bFull">Full screen</button>
     </nav>
     <footer>Produced by Jack Orville Rose Jr.</footer>
   </div>
@@ -99,7 +100,7 @@ h1,h2,h3,p{margin:0}
 </section>
 
 <style>
-#settings .row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,250px);gap:14px;align-items:center;border-top:1px solid var(--line);padding:9px 0;min-height:62px}
+#settings .row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,250px);gap:14px;align-items:center;border-top:1px solid var(--line);padding:5px 0;min-height:55px}
 #settings label{font-weight:600}#settings small{display:block;color:var(--dim);font-size:14px;line-height:1.3}
 select{font:600 16px Saira,sans-serif;color:var(--ink);background:#17120f;border:1.5px solid var(--line);min-height:44px;padding:0 10px;width:100%;border-radius:0}
 input[type=range]{width:100%;height:44px;accent-color:var(--hot)}input[type=checkbox]{width:26px;height:26px;accent-color:var(--hot);justify-self:start}
@@ -132,6 +133,7 @@ input[type=range]{width:100%;height:44px;accent-color:var(--hot)}input[type=chec
   <tr><td>Boost</td><td>Space or Shift</td><td>A</td><td>Boost</td></tr>
   <tr><td>Slide sideways</td><td>Q E</td><td>Right stick</td><td>–</td></tr>
   <tr><td>Camera</td><td>C</td><td>Y</td><td>–</td></tr>
+  <tr><td>Full screen</td><td>F</td><td>–</td><td>Title menu</td></tr>
   <tr><td>Pause</td><td>Esc or P</td><td>Start</td><td>Pause</td></tr>
   </tbody></table>
   <p style="margin-top:16px;max-width:60ch">Boost drains your energy. Green lanes refill it and mend the hull. Arrow pads throw you forward for free. Sit behind a rival for extra speed. Walls cost hull, and a wreck costs two seconds.</p>
@@ -152,6 +154,7 @@ input[type=range]{width:100%;height:44px;accent-color:var(--hot)}input[type=chec
 #range{position:fixed;top:10.5vh;left:max(22px,env(safe-area-inset-left));font:600 21px/1.2 var(--disp);font-variant-numeric:tabular-nums;text-shadow:0 1px 10px #000}
 #skip{position:fixed;right:max(22px,env(safe-area-inset-right));bottom:calc(8vh + 14px);pointer-events:auto;background:rgba(5,4,4,.5);z-index:3}
 #card{position:fixed;left:clamp(22px,5vw,76px);bottom:13vh;text-shadow:0 2px 20px #000}#card h2{font:800 clamp(44px,8vw,96px)/.92 var(--disp)}#card p{font-size:clamp(16px,1.8vw,21px);max-width:30em}
+@media(max-width:700px){#say{bottom:calc(8vh + 74px)}#card{bottom:calc(8vh + 72px);right:22px}}
 </style>
 <section class="ui" id="film" hidden><div id="range"></div><div id="card" hidden><p id="cardNo"></p><h2 id="cardName"></h2><p id="cardLine"></p></div><p id="say" aria-live="polite"></p><button class="act" id="skip">Skip</button></section>
 
@@ -159,7 +162,7 @@ input[type=range]{width:100%;height:44px;accent-color:var(--hot)}input[type=chec
 #hud{pointer-events:none;font-family:var(--disp);text-shadow:0 1px 9px rgba(0,0,0,.85),0 0 2px rgba(0,0,0,.7)}
 #pos{position:absolute;left:max(26px,env(safe-area-inset-left));top:20px;line-height:.86}#pos b{font-size:clamp(64px,8.5vw,116px);font-weight:800;font-variant-numeric:tabular-nums}#pos span{font-size:clamp(22px,2.4vw,32px);font-weight:600;margin-left:6px}
 #cut{font:600 clamp(16px,1.6vw,20px)/1.2 var(--disp);margin-top:8px}#hud.danger #pos b,#hud.danger #cut{color:var(--hot)}
-#near{list-style:none;margin:14px 0 0;padding:0;font:600 17px/1.42 var(--disp);font-variant-numeric:tabular-nums}#near li{display:grid;grid-template-columns:24px 104px auto}#near .me{color:#fff}#near li:not(.me){color:#ddd6ca}#near .out{color:#ff9d86}
+#near{list-style:none;margin:14px 0 0;padding:0;font:600 17px/1.42 var(--disp);font-variant-numeric:tabular-nums}#near li{display:grid;grid-template-columns:30px 100px auto;white-space:nowrap}#near .me{color:#fff}#near li:not(.me){color:#ddd6ca}#near .out{color:#ff9d86}
 #time{position:absolute;top:18px;left:50%;transform:translateX(-50%);text-align:center}#time b{font-size:clamp(26px,3vw,38px);font-weight:700;font-variant-numeric:tabular-nums;line-height:1}#time span{display:block;font-size:18px;font-weight:600}
 #map{position:absolute;right:max(22px,env(safe-area-inset-right));top:18px;width:clamp(104px,14vw,178px);height:clamp(104px,14vw,178px)}
 #spd{position:absolute;right:max(28px,env(safe-area-inset-right));bottom:22px;text-align:right;width:min(270px,44vw)}#spd b{font-size:clamp(58px,7.4vw,100px);font-weight:800;line-height:.82;font-variant-numeric:tabular-nums}#spd span{font-size:20px;font-weight:600;margin-left:6px}
@@ -171,7 +174,10 @@ input[type=range]{width:100%;height:44px;accent-color:var(--hot)}input[type=chec
 #pad{left:max(20px,env(safe-area-inset-left));bottom:max(22px,env(safe-area-inset-bottom));width:140px;height:140px;border-radius:50%;border:2px solid rgba(244,239,230,.45);background:rgba(5,4,4,.22)}#knob{position:absolute;left:42px;top:42px;width:52px;height:52px;border-radius:50%;background:rgba(244,239,230,.75)}
 .tb{width:92px;height:92px;border-radius:50%;border:2px solid rgba(244,239,230,.55);background:rgba(5,4,4,.3);font:700 21px/1 var(--disp);text-align:center}.tb.on{background:rgba(244,239,230,.7);color:#120d0a}#tBoost{right:max(20px,env(safe-area-inset-right));bottom:150px;border-color:var(--hot)}#tBrake{right:calc(max(20px,env(safe-area-inset-right)) + 104px);bottom:118px;width:76px;height:76px}
 @media(max-width:760px){#near{display:none}#time{top:16px}}
-body.touch #spd{bottom:14px;width:190px}body.touch #spd b{font-size:46px}
+body.touch #bPause{top:14px;right:calc(max(22px,env(safe-area-inset-right)) + clamp(104px,14vw,178px) + 10px)}
+@media(max-height:560px){body.touch #near{display:none}}
+@media(max-width:560px){body.touch #bPause{top:calc(26px + 104px);right:max(22px,env(safe-area-inset-right))}}
+body.touch #fps{bottom:auto;top:70px}body.touch #spd{bottom:14px;width:190px}body.touch #spd b{font-size:46px}
 </style>
 <section class="ui" id="hud" hidden>
   <div id="pos"><b id="pN">1</b><span id="pOf">of 12</span><div id="cut"></div><ol id="near"></ol></div>
@@ -185,8 +191,8 @@ body.touch #spd{bottom:14px;width:190px}body.touch #spd b{font-size:46px}
 
 <style>
 #pause .menu button{font-size:30px}
-#result table{border-collapse:collapse;width:100%;font:600 19px/1.2 var(--disp);font-variant-numeric:tabular-nums}#result td{padding:5px 10px 5px 0;border-top:1px solid var(--line)}#result td:last-child{text-align:right;padding-right:0}#result tr.me td{background:var(--ink);color:#120d0a;padding-left:8px}#result tr.out td{color:#ff9d86}#result tr.me.out td{background:var(--hot);color:#160603}
-#result .cutrow td{border-top:3px solid var(--hot);color:var(--hot);padding-top:4px;font-size:16px}
+#result table{border-collapse:collapse;width:100%;font:600 19px/1.2 var(--disp);font-variant-numeric:tabular-nums}#result td{padding:5px 10px 5px 0;border-top:1px solid var(--line)}#result td:first-child{width:46px}#result td:last-child{text-align:right;padding-right:6px}#result tr.me td{background:var(--ink);color:#120d0a;padding-left:8px}#result tr.out td{color:#ff9d86}#result tr.me.out td{background:var(--hot);color:#160603}
+#result .cutrow td{text-align:left!important;border-top:3px solid var(--hot);color:var(--hot);padding-top:4px;font-size:16px}
 #result p.lead{font-size:18px;margin:-8px 0 16px;max-width:42em}
 </style>
 <section class="ui sheet" id="pause" hidden><div><h2>Paused</h2><nav class="menu" aria-label="Pause menu"><button id="pGo">Resume</button><button id="pRe">Restart stage</button><button id="pSet">Settings</button><button id="pCtl">Controls</button><button id="pQuit">Quit to title</button></nav></div></section>

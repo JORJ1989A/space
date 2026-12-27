@@ -26,6 +26,7 @@ It needs WebGL 2 and an internet connection (it loads three.js 0.170.0 from jsDe
 | Boost | Space or Shift | A | Boost |
 | Slide sideways | Q E | Right stick | |
 | Camera | C | Y | |
+| Full screen | F | | Title menu |
 | Pause | Esc or P | Start | Pause |
 
 ## Stages
